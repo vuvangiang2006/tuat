@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080607">
+<title>Corgi · Flowers for you</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#080607; }
+  body { font-family: ui-monospace, Consolas, monospace; color:#dfb4b5; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
+  .ui { position:fixed; left:18px; right:18px; bottom:max(24px, env(safe-area-inset-bottom)); display:flex; justify-content:center; align-items:center; flex-direction:column; gap:15px; pointer-events:none; }
+  .message { letter-spacing:.22em; font-size:11px; text-align:center; opacity:0; animation: reveal 1.4s 2.1s forwards; }
+  button { pointer-events:auto; cursor:pointer; border:1px solid #b9848442; border-radius:100px; padding:8px 15px; color:#bb9097; background:#160e12ad; font:10px ui-monospace,Consolas,monospace; letter-spacing:.1em; }
+  button:hover, button:focus-visible { border-color:#d9a2a9; color:#ffe7dc; outline:none; }
+  @keyframes reveal { to { opacity:.9; } }
+  @media (prefers-reduced-motion: reduce) { .message { animation:none; opacity:1; } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Tuất vương em tặng bó hoa hồng, tạo hình bằng ký tự ASCII."></canvas>
+<div class="ui">
+  <div class="message" id="message">MỘT BÓ HOA DÀNH CHO BẠN ♡</div>
+  <button type="button" id="replay" aria-label="Phát lại hiệu ứng">↻ &nbsp; REPLAY</button>
+</div>
+
+<script>
+"use strict";
+
+// ====== TÙY CHỈNH ======
+const SETTINGS = {
+  message: "...",
+  background: "#080607",
+  density: 1,       
+  duration: 2100,   
+  mouseRadius: 78,  
+  showMessage: true,
+  showReplay: true,
+  color: true       // false = ASCII 
+};
+document.getElementById("message").textContent = SETTINGS.message;
+document.getElementById("message").style.display = SETTINGS.showMessage ? "" : "none";
+document.getElementById("replay").style.display = SETTINGS.showReplay ? "" : "none";
+
+const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="880" viewBox="0 0 800 880">
+<defs>
+  <radialGradient id="fur" cx=".45" cy=".3" r=".8"><stop stop-color="#f6c58e"/><stop offset=".48" stop-color="#d49a60"/><stop offset=".8" stop-color="#9a513e"/><stop offset="1" stop-color="#412d2d"/></radialGradient>
+  <radialGradient id="cream" cx=".45" cy=".28" r=".8"><stop stop-color="#fff4df"/><stop offset=".5" stop-color="#d9c5b5"/><stop offset=".82" stop-color="#b69a97"/><stop offset="1" stop-color="#78565c"/></radialGradient>
+  <linearGradient id="ear" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#f1b689"/><stop offset=".47" stop-color="#ba7658"/><stop offset="1" stop-color="#6f3742"/></linearGradient>
+  <linearGradient id="inner" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e3a1a1"/><stop offset=".65" stop-color="#a25b6a"/><stop offset="1" stop-color="#583438"/></linearGradient>
+  <radialGradient id="eye" cx=".38" cy=".25" r=".75"><stop stop-color="#4d2f30"/><stop offset=".56" stop-color="#171316"/><stop offset="1" stop-color="#08070a"/></radialGradient>
+  <linearGradient id="nose" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#64505a"/><stop offset=".4" stop-color="#2e242c"/><stop offset="1" stop-color="#100c12"/></linearGradient>
+  <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f0c1b0"/><stop offset=".55" stop-color="#ba7e86"/><stop offset="1" stop-color="#694450"/></linearGradient>
+  <linearGradient id="paper2" x1="0" y1=".1" x2="1" y2=".7"><stop stop-color="#d3a6a8"/><stop offset="1" stop-color="#75515e"/></linearGradient>
+  <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a8c69a"/><stop offset=".6" stop-color="#688a70"/><stop offset="1" stop-color="#334a43"/></linearGradient>
+  <radialGradient id="rose" cx=".38" cy=".32" r=".78"><stop stop-color="#fbc7cb"/><stop offset=".48" stop-color="#e58d9f"/><stop offset="1" stop-color="#923b5d"/></radialGradient>
+  <radialGradient id="petal" cx=".35" cy=".25" r=".9"><stop stop-color="#ffe0d7"/><stop offset=".5" stop-color="#f2a1ac"/><stop offset="1" stop-color="#ba5376"/></radialGradient>
+  <radialGradient id="peach" cx=".4" cy=".25" r=".75"><stop stop-color="#fff0d3"/><stop offset=".5" stop-color="#edb597"/><stop offset="1" stop-color="#c57873"/></radialGradient>
+  <g id="roseShape">
+    <path fill="url(#rose)" d="M-58-8Q-81-33-48-53Q-30-76-3-61Q26-76 45-49Q80-44 65-10Q81 19 52 40Q38 66 7 58Q-23 76-43 47Q-75 44-69 15Z"/>
+    <path fill="url(#petal)" d="M-60-10Q-45-45-11-34Q-33-67 4-59Q35-62 36-33Q68-42 66-11Q59 19 27 24Q40 52 7 56Q-22 61-31 34Q-62 36-69 12Z"/>
+    <path fill="url(#rose)" d="M-38-20Q-8-42 16-23Q41-39 52-9Q54 15 22 25Q10 52-17 29Q-47 30-51 0Z"/>
+    <path fill="url(#petal)" d="M-34-5Q-28-28 0-25Q29-40 36-13Q44 5 19 15Q2 34-15 17Q-39 15-34-5Z"/>
+    <path d="M-18-5Q-13-24 8-16Q28-18 25-1Q19 13 1 12Q-14 12-10 0Q-6-12 9-7Q16-3 5 4" fill="none" stroke="#952f54" stroke-width="6" stroke-linecap="round"/>
+    <path d="M-60-15Q-58-30-40-40M-24-50Q-6-58 10-48M37-35Q54-30 57-18M29 37Q13 49-1 46" fill="none" stroke="#ffddd3" stroke-opacity=".7" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g id="leafShape"><path d="M0 0Q-12-56 8-85Q59-66 0 0" fill="url(#leaf)"/><path d="M0 0Q17-46 8-77" fill="none" stroke="#c1cd9d" stroke-width="2" opacity=".6"/></g>
+  <g id="smallFlower"><circle r="8" fill="#ebd7a4"/><g fill="#fff1d6"><ellipse cy="-13" rx="6" ry="10"/><ellipse cy="-13" rx="6" ry="10" transform="rotate(72)"/><ellipse cy="-13" rx="6" ry="10" transform="rotate(144)"/><ellipse cy="-13" rx="6" ry="10" transform="rotate(216)"/><ellipse cy="-13" rx="6" ry="10" transform="rotate(288)"/></g></g>
+</defs>
+<!-- thân và chân -->
+<path d="M173 567Q137 641 166 733Q186 813 292 821L510 821Q614 811 631 733Q656 641 612 566Q400 494 173 567Z" fill="url(#fur)"/>
+<path d="M251 555Q240 605 262 686Q275 772 400 806Q527 772 540 686Q560 604 549 555Z" fill="url(#cream)"/>
+<path d="M207 743Q174 778 192 810Q222 839 302 824L354 777Q284 726 207 743M593 743Q625 778 608 810Q578 839 498 824L446 777Q516 726 593 743" fill="url(#cream)"/>
+
+<!-- hai tai đặc trưng của Corgi -->
+<path d="M165 348Q98 287 93 175Q88 78 121 41Q149 17 183 57Q280 137 312 252L242 356Z" fill="url(#ear)"/>
+<path d="M159 281Q112 223 119 107Q121 74 145 82Q217 132 263 254Z" fill="url(#inner)"/>
+<path d="M131 99Q132 53 153 68Q211 122 238 180" fill="none" stroke="#f6c5ad" stroke-width="12" stroke-linecap="round" opacity=".56"/>
+<path d="M635 348Q702 287 707 175Q712 78 679 41Q651 17 617 57Q520 137 488 252L558 356Z" fill="url(#ear)"/>
+<path d="M641 281Q688 223 681 107Q679 74 655 82Q583 132 537 254Z" fill="url(#inner)"/>
+<path d="M669 99Q668 53 647 68Q589 122 562 180" fill="none" stroke="#f6c5ad" stroke-width="12" stroke-linecap="round" opacity=".56"/>
+
+<!-- đầu, lông má và vệt trắng -->
+<path d="M118 394Q108 326 154 261Q205 193 294 181Q356 166 400 179Q444 166 506 181Q595 193 646 261Q692 326 682 394L697 430L679 426L692 454L674 452L683 484L659 474Q665 518 617 550L628 558Q571 601 507 606L493 616Q400 646 307 616L293 606Q229 601 172 558L183 550Q135 518 141 474L117 484L126 452L108 454L121 426L103 430Z" fill="url(#fur)"/>
+<path d="M400 177Q366 181 347 225Q335 264 352 303Q364 337 345 371Q320 406 263 409Q202 388 157 422Q137 448 155 488Q177 544 258 578Q323 610 400 616Q477 610 542 578Q623 544 645 488Q663 448 643 422Q598 388 537 409Q480 406 455 371Q436 337 448 303Q465 264 453 225Q434 181 400 177Z" fill="url(#cream)"/>
+<path d="M170 413Q199 370 254 373Q309 379 335 414Q299 441 253 438Q208 437 170 413M630 413Q601 370 546 373Q491 379 465 414Q501 441 547 438Q592 437 630 413" fill="#cca38e" opacity=".48"/>
+<path d="M196 316Q244 272 298 307" fill="none" stroke="#a36348" stroke-width="17" stroke-linecap="round"/>
+<path d="M604 316Q556 272 502 307" fill="none" stroke="#a36348" stroke-width="17" stroke-linecap="round"/>
+
+<!-- mắt, mũi, miệng -->
+<g><ellipse cx="254" cy="356" rx="57" ry="65" fill="#a3745e"/><ellipse cx="254" cy="362" rx="47" ry="55" fill="url(#eye)"/><ellipse cx="241" cy="344" rx="13" ry="16" fill="#fff5de"/><circle cx="273" cy="378" r="6" fill="#cdbab0"/><path d="M210 349Q245 298 292 339" fill="none" stroke="#593c39" stroke-width="8" stroke-linecap="round"/></g>
+<g><ellipse cx="546" cy="356" rx="57" ry="65" fill="#a3745e"/><ellipse cx="546" cy="362" rx="47" ry="55" fill="url(#eye)"/><ellipse cx="533" cy="344" rx="13" ry="16" fill="#fff5de"/><circle cx="565" cy="378" r="6" fill="#cdbab0"/><path d="M502 349Q537 298 584 339" fill="none" stroke="#593c39" stroke-width="8" stroke-linecap="round"/></g>
+<ellipse cx="345" cy="454" rx="76" ry="60" fill="url(#cream)"/>
+<ellipse cx="455" cy="454" rx="76" ry="60" fill="url(#cream)"/>
+<path d="M345 410Q400 383 455 410Q469 423 452 447Q429 473 400 475Q371 473 348 447Q331 423 345 410Z" fill="url(#nose)"/>
+<path d="M364 418Q400 406 436 418" fill="none" stroke="#9a7a7c" opacity=".73" stroke-width="7" stroke-linecap="round"/>
+<path d="M400 470L400 491M400 491Q375 511 347 495M400 491Q425 511 453 495" fill="none" stroke="#51323c" stroke-width="7" stroke-linecap="round"/>
+<path d="M376 510Q400 523 424 510Q424 546 400 548Q376 546 376 510Z" fill="#cf7f8a"/>
+<path d="M400 520L400 538" stroke="#a15369" stroke-width="3" stroke-linecap="round"/>
+<g fill="#987a67" opacity=".7"><circle cx="309" cy="456" r="3"/><circle cx="325" cy="470" r="3"/><circle cx="341" cy="455" r="3"/><circle cx="491" cy="456" r="3"/><circle cx="475" cy="470" r="3"/><circle cx="459" cy="455" r="3"/></g>
+<g stroke="#fbe5ce" fill="none" opacity=".4" stroke-width="4" stroke-linecap="round">
+<path d="M162 458l-22 12m39 0l-30 17m41-7l-20 16M638 458l22 12m-39 0l30 17m-41-7l20 16M361 204l-11 43m42-53l-5 34m52-24l10 43M202 253l-18 26m414-26l18 26"/>
+</g>
+
+<!-- bó hoa: giấy gói, cành, lá -->
+<path d="M243 535L560 528L513 768L403 847L297 757Z" fill="url(#paper2)"/>
+<path d="M244 557L192 579L295 758L402 847L374 633Z" fill="url(#paper)"/>
+<path d="M560 549L609 584L513 769L402 847L425 633Z" fill="url(#paper)"/>
+<path d="M243 535L375 633L402 847L425 633L560 528" fill="none" stroke="#f3cdbe" stroke-opacity=".6" stroke-width="4"/>
+<g stroke="#789578" stroke-width="9" stroke-linecap="round">
+<path d="M366 748L298 557M404 748L393 502M434 748L508 545M388 748L348 555M415 748L453 554"/>
+</g>
+<use href="#leafShape" transform="translate(305 628) rotate(-64) scale(1.14)"/>
+<use href="#leafShape" transform="translate(353 597) rotate(-31) scale(1.1)"/>
+<use href="#leafShape" transform="translate(450 605) rotate(47) scale(1.05)"/>
+<use href="#leafShape" transform="translate(496 627) rotate(69) scale(1.05)"/>
+<use href="#leafShape" transform="translate(391 569) rotate(-12) scale(.88)"/>
+<use href="#smallFlower" transform="translate(257 556) scale(.73)"/>
+<use href="#smallFlower" transform="translate(308 515) scale(.65)"/>
+<use href="#smallFlower" transform="translate(488 505) scale(.7)"/>
+<use href="#smallFlower" transform="translate(545 558) scale(.75)"/>
+<use href="#roseShape" transform="translate(400 533) rotate(-7) scale(.96)"/>
+<use href="#roseShape" transform="translate(302 574) rotate(-28) scale(.84)"/>
+<use href="#roseShape" transform="translate(502 568) rotate(16) scale(.87)"/>
+<use href="#roseShape" transform="translate(352 633) rotate(34) scale(.88)"/>
+<use href="#roseShape" transform="translate(454 628) rotate(-19) scale(.9)"/>
+<use href="#roseShape" transform="translate(402 686) rotate(11) scale(.76)"/>
+
+<!-- hai bàn chân ôm bó hoa -->
+<path d="M196 604Q242 576 283 603Q318 629 312 674Q310 708 276 726Q233 746 196 710Q168 682 178 640Z" fill="url(#cream)"/>
+<path d="M604 604Q558 576 517 603Q482 629 488 674Q490 708 524 726Q567 746 604 710Q632 682 622 640Z" fill="url(#cream)"/>
+<g stroke="#a58784" fill="none" stroke-width="5" stroke-linecap="round">
+<path d="M227 624Q251 645 251 669M254 615Q279 636 279 663M573 624Q549 645 549 669M546 615Q521 636 521 663"/>
+</g>
+<!-- nơ -->
+<path d="M401 760Q359 718 337 741Q319 757 348 779Q367 791 401 773Q434 791 453 779Q482 757 464 741Q441 718 401 760" fill="#ba6078" stroke="#e2a2ae" stroke-width="4"/>
+<path d="M392 771L372 826L393 813L402 833L415 776L432 824L442 809L453 820L414 770Z" fill="#b66077"/>
+<ellipse cx="402" cy="767" rx="17" ry="18" fill="#e1a0aa"/>
+</svg>`;
+
+// ====== ASCII PARTICLE ENGINE ======
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d", {alpha:false});
+const sampleCanvas = document.createElement("canvas");
+const sampleCtx = sampleCanvas.getContext("2d", {willReadFrequently:true});
+const stillCanvas = document.createElement("canvas");
+const stillCtx = stillCanvas.getContext("2d");
+const chars = " .:;=+*#%@";
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let W=0, H=0, dpr=1, dots=[], stars=[], source=null, start=0, fontSize=4, stepX=3, stepY=4;
+let mouse={x:-1000,y:-1000,active:false};
+const rand=(a,b)=>a+Math.random()*(b-a);
+let raf=0, lastInteraction=0, isStill=false;
+
+function resize(){
+  W=innerWidth; H=innerHeight; dpr=Math.min(devicePixelRatio||1,2);
+  canvas.width=Math.round(W*dpr); canvas.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(source) build();
+}
+
+function loadImage(){
+  const img=new Image();
+  img.onload=()=>{source=img; resize(); replay();};
+  img.onerror=()=>{document.getElementById("message").textContent="Không tải được hình ảnh."};
+  img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(SVG);
+}
+
+function build(){
+  const maxW=Math.min(W*.94, H*.88, 690);
+  const maxH=Math.max(100,H-(SETTINGS.showMessage||SETTINGS.showReplay?130:30));
+  const scale=Math.min(maxW/source.width,maxH/source.height);
+  const iw=source.width*scale, ih=source.height*scale;
+  const left=(W-iw)/2, top=(H-ih)/2-22;
+  fontSize=Math.max(3,Math.min(5.8,iw/135))/Math.max(.65,Math.min(1.5,SETTINGS.density));
+  stepX=fontSize*.64; stepY=fontSize*.91;
+  const cols=Math.ceil(iw/stepX), rows=Math.ceil(ih/stepY);
+  sampleCanvas.width=cols; sampleCanvas.height=rows;
+  sampleCtx.clearRect(0,0,cols,rows);
+  sampleCtx.drawImage(source,0,0,cols,rows);
+  const data=sampleCtx.getImageData(0,0,cols,rows).data;
+  dots=[];
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    const i=(y*cols+x)*4;
+    let r=data[i],g=data[i+1],b=data[i+2],a=data[i+3];
+    if(a<100) continue;
+    const luminance=(.2126*r+.7152*g+.0722*b)/255;
+    if(luminance<.045) continue;
+    const n=Math.max(1,Math.min(chars.length-1,Math.floor(Math.pow(luminance,.72)*(chars.length-1)+rand(-.55,.65))));
+    // Contrast corrected colored ASCII with rosy tint.
+    if(!SETTINGS.color){r=luminance*255;g=luminance*218;b=luminance*227;}
+    const boost=1.16+rand(-.08,.12);
+    let c=`rgb(${Math.min(255,Math.round(r*boost))},${Math.min(255,Math.round(g*boost))},${Math.min(255,Math.round(b*boost))})`;
+    const bx=left+x*stepX, by=top+y*stepY;
+    const angle=rand(0,Math.PI*2), distance=rand(65,Math.max(W,H)*.57);
+    dots.push({bx,by,x:bx,y:by,sx:bx+Math.cos(angle)*distance,sy:by+Math.sin(angle)*distance,
+      vx:0,vy:0, char:chars[n],color:c,
+      delay:(y/rows)*.3+rand(0,.18),phase:rand(0,Math.PI*2),size:rand(.76,1)});
+  }
+  stillCanvas.width=canvas.width; stillCanvas.height=canvas.height;
+  stillCtx.setTransform(dpr,0,0,dpr,0,0);
+  stillCtx.font=`600 ${fontSize}px "Courier New",monospace`;
+  stillCtx.textAlign="center"; stillCtx.textBaseline="middle";
+  stillCtx.globalAlpha=.94;
+  for(const p of dots){
+    stillCtx.fillStyle=p.color;
+    stillCtx.fillText(p.char,p.bx,p.by);
+  }
+  isStill=false;
+  stars=Array.from({length:Math.min(80,Math.floor(W*H/6500))},()=>({
+    x:rand(0,W),y:rand(0,H),r:rand(.45,1.25),speed:rand(5,15),phase:rand(0,Math.PI*2)
+  }));
+}
+
+function replay(){
+  start=performance.now(); mouse.active=false; isStill=false; lastInteraction=0;
+  for(const p of dots){p.x=p.sx;p.y=p.sy;p.vx=0;p.vy=0;}
+  const m=document.getElementById("message");m.style.animation="none";void m.offsetWidth;m.style.animation="";
+}
+
+function draw(now){
+  ctx.fillStyle=SETTINGS.background;
+  ctx.fillRect(0,0,W,H);
+  const time=(now-start)*.001;
+  // Background dust: a few slow-moving points of light.
+  if(source){
+    for(const s of stars){
+      const op=.06+.19*(.5+.5*Math.sin(time*1.1+s.phase));
+      ctx.fillStyle=`rgba(237,174,181,${op})`;
+      ctx.fillRect(s.x,(s.y-time*s.speed+10000*H)%H,s.r,s.r);
+    }
+    const breathe=reduced?0:Math.sin(time*1.65)*2.3;
+    if(reduced||(!mouse.active&&now-start>SETTINGS.duration*1.55&&now-lastInteraction>1000)){
+      if(!isStill){
+        for(const p of dots){p.x=p.bx;p.y=p.by+breathe;p.vx=0;p.vy=0;}
+        isStill=true;
+      }
+      ctx.drawImage(stillCanvas,0,breathe,W,H);
+    }else{
+    isStill=false;
+    ctx.font=`600 ${fontSize}px "Courier New",monospace`;
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    for(const p of dots){
+      const t=reduced?1:Math.max(0,Math.min(1,(now-start)/SETTINGS.duration-p.delay));
+      if(t<=0) continue;
+      const ease=1-Math.pow(1-t,3.2);
+      const tx=p.sx+(p.bx-p.sx)*ease;
+      const ty=p.sy+(p.by-p.sy)*ease+breathe;
+      if(!reduced&&mouse.active){
+        const dx=p.x-mouse.x,dy=p.y-mouse.y,dist=Math.hypot(dx,dy);
+        if(dist<SETTINGS.mouseRadius&&dist>.01){
+          const force=(1-dist/SETTINGS.mouseRadius)*2.7;
+          p.vx+=dx/dist*force; p.vy+=dy/dist*force;
+        }
+      }
+      p.vx=(p.vx+(tx-p.x)*.095)*.72;
+      p.vy=(p.vy+(ty-p.y)*.095)*.72;
+      p.x+=p.vx; p.y+=p.vy;
+      if(reduced){p.x=p.bx;p.y=p.by;}
+      ctx.globalAlpha=Math.min(1,t*2.6)*(.88+.12*Math.sin(p.phase+time*1.1));
+      ctx.fillStyle=p.color;
+      ctx.fillText(p.char,p.x,p.y);
+    }
+    }
+  }
+  ctx.globalAlpha=1;
+  raf=requestAnimationFrame(draw);
+}
+function pointer(e){mouse.x=e.clientX;mouse.y=e.clientY;mouse.active=true;lastInteraction=performance.now();}
+function clearPointer(){mouse.active=false;lastInteraction=performance.now();}
+canvas.addEventListener("pointermove",pointer);
+canvas.addEventListener("pointerdown",pointer);
+canvas.addEventListener("pointerup",clearPointer);
+canvas.addEventListener("pointerleave",clearPointer);
+canvas.addEventListener("pointercancel",clearPointer);
+document.getElementById("replay").addEventListener("click",replay);
+window.addEventListener("resize",resize);
+window.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r")replay();});
+resize();
+loadImage();
+raf=requestAnimationFrame(draw);
+</script>
+</body>
+</html>
